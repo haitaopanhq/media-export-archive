@@ -63,7 +63,7 @@ export function capture(mode) {
   const scope = xArticle || document.querySelector(wechat ? "#js_article" : ".note-detail-mask, .note-container") || body;
   const media = new Map();
   function mediaURL(node) {
-    const value = node.dataset?.src || node.currentSrc || node.getAttribute("src");
+    const value = node.currentSrc || node.dataset?.src || node.getAttribute("src");
     if (!value) return null;
     const url = new URL(value, location.href);
     return /^https?:$/.test(url.protocol) ? url.href : null;
@@ -72,20 +72,23 @@ export function capture(mode) {
     const url = mediaURL(node);
     if (!url) return null;
     const kind = node.tagName === "IMG" ? "图片" : "视频";
-    if (!media.has(url)) {
-      const parsed = new URL(url);
+    const parsed = new URL(url);
+    const key = xhs && kind === "图片" && /(?:^|\.)xhscdn\.com$/.test(parsed.hostname)
+      ? parsed.pathname.split("!")[0] : url;
+    if (!media.has(key)) {
       const suffix = parsed.pathname.match(/\.(avif|webp|png|jpg|jpeg|gif|mp4|webm|mov)$/i)?.[1]
-        || (kind === "视频" ? "" : parsed.searchParams.get("wx_fmt") || "");
+        || parsed.pathname.match(/(?:_|!)(webp|avif|png|jpg|jpeg|gif)(?:_|$)/i)?.[1]
+        || (kind === "视频" ? "" : parsed.searchParams.get("wx_fmt") || parsed.searchParams.get("format") || "");
       if (suffix && !/^(avif|webp|png|jpg|jpeg|gif|mp4|webm|mov)$/i.test(suffix)) return null;
       const name = kind + "-" + String(media.size + 1).padStart(2, "0") + (suffix ? "." + suffix : "");
-      media.set(url, { kind, url, name });
+      media.set(key, { kind, url, name });
     }
-    return media.get(url);
+    return media.get(key);
   }
 
   const blocks = new Set(["DIV", "P", "SECTION", "ARTICLE", "UL", "OL", "BLOCKQUOTE", "PRE"]);
   function render(node) {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent.replace(/\s+/g, " ");
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent.replace(/[^\S\r\n]+/g, " ").replace(/\r\n?/g, "\n");
     const tag = node.tagName;
     if (["SCRIPT", "STYLE", "NOSCRIPT", "BUTTON"].includes(tag)) return "";
     if (["IMG", "VIDEO", "SOURCE"].includes(tag)) {
@@ -107,7 +110,7 @@ export function capture(mode) {
     for (const node of gallery.querySelectorAll("img, video, video source")) {
       if (!node.getClientRects().length) continue;
       if (isX && node.tagName === "IMG" && !node.closest('[data-testid="tweetPhoto"]')) continue;
-      if (xhs && node.tagName === "IMG" && !node.closest(".swiper, .media-container, .note-slider, .note-content, #detail-desc")) continue;
+      if (xhs && node.tagName === "IMG" && !node.closest(".swiper, .media-container, .note-slider, #detail-desc")) continue;
       remember(node);
     }
   }
@@ -116,7 +119,11 @@ export function capture(mode) {
   const dateNode = document.querySelector(wechat ? "#publish_time" : ".note-detail-mask .date, .note-container .date");
   const xTime = xArticle?.querySelector("time")?.dateTime;
   const dateText = xTime && !Number.isNaN(Date.parse(xTime)) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date(xTime)) : dateNode?.textContent.trim() || "";
-  const explicitDate = dateText.match(/\b(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})\b/);
+  const explicitDate = (dateText.startsWith("编辑于") ? "" : dateText).match(/\b(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})\b/);
   const date = explicitDate ? explicitDate.slice(1).map((part, i) => i ? part.padStart(2, "0") : part).join("-") : null;
-  return { platform, title, markdown, source, date, media: [...media.values()] };
+  const author = xhs ? [...scope.querySelectorAll('a[href*="/user/profile/"]')].map(link => link.textContent.trim()).find(Boolean) : null;
+  const counters = (scope.innerText || "").split("\n").map(line => line.trim().match(/^(\d+)\s*\/\s*(\d+)$/));
+  const expectedImages = xhs && mode === "article" ? Number(counters.find(Boolean)?.[2]) || null : null;
+  const hasVideoPlayer = mode === "article" && Boolean(scope.querySelector("video"));
+  return { platform, title, markdown, source, date, dateText, author, expectedImages, hasVideoPlayer, media: [...media.values()] };
 }

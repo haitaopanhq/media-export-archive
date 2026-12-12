@@ -46,19 +46,44 @@ async function exportPage(mode) {
     if (!attachment) markdown = markdown.replaceAll("![" + asset.kind + "](" + path + ")", asset.kind + "（媒体待补）").replaceAll("[" + asset.kind + "](" + path + ")", asset.kind + "（媒体待补）");
   }
 
-  const receipts = queued.map(({ asset, id }) => "- " + asset.kind + "，Chrome 下载编号 " + id + "，完成状态请查下载记录");
+  const terminal = new Map();
+  for (let pass = 0; pass < 24 && terminal.size < queued.length; pass++) {
+    await Promise.all(queued.filter(({id}) => !terminal.has(id)).map(async ({id}) => {
+      const [item] = await chrome.downloads.search({ id });
+      if (item?.state === "complete" || item?.state === "interrupted") terminal.set(id, item.state);
+    }));
+    if (terminal.size < queued.length) await new Promise(resolve => setTimeout(resolve, 350));
+  }
+
+  const complete = queued.filter(({id}) => terminal.get(id) === "complete");
+  const images = complete.filter(({asset}) => asset.kind === "图片").length;
+  const incomplete = data.expectedImages !== null && includeMedia && images !== data.expectedImages;
+  const videoMissing = includeMedia && data.hasVideoPlayer && !complete.some(({asset}) => asset.kind === "视频");
+  const gallery = complete.filter(({asset}) => !markdown.includes("](媒体/" + asset.name + ")")).map(({asset}) =>
+    (asset.kind === "图片" ? "!" : "") + "[" + asset.name + "](媒体/" + asset.name + ")"
+  );
   const text = [
     "# " + data.title, "原文: " + data.source,
+    data.author && "作者: " + data.author,
     "发布日期: " + (data.date || "待核对"),
+    data.dateText && "页面时间: " + data.dateText,
+    data.expectedImages !== null && "原页图片数: " + data.expectedImages,
     markdown,
-    receipts.length ? "## 媒体下载记录\n\n" + receipts.join("\n") : ""
+    gallery.length ? "## 媒体\n\n" + gallery.join("\n\n") : "",
+    queued.length ? "## 下载状态\n\n" + queued.map(({asset, id}) =>
+      "- " + asset.name + "：" + ({complete:"已完成", interrupted:"失败"}[terminal.get(id)] || "待确认") + "（Chrome #" + id + "）"
+    ).join("\n") : "",
+    incomplete ? "图集尚未完整导出。请查看下载状态，并打开未加载的图片后重试。" : "",
+    videoMissing ? "页面包含视频播放器，尚未成功保存视频。" : ""
   ].filter(Boolean).join("\n\n");
   const format = document.querySelector("#format").value;
   const payload = format === "json"
-    ? JSON.stringify({ title: data.title, source: data.source, publishedDate: data.date, markdown, media: queued.map(({asset}) => ({kind: asset.kind, path: "媒体/" + asset.name})) }, null, 2)
+    ? JSON.stringify({ title: data.title, source: data.source, publishedDate: data.date, markdown, media: complete.map(({asset}) => ({kind: asset.kind, path: "媒体/" + asset.name})) }, null, 2)
     : format === "txt" ? text.replace(/^#+\s+/gm, "").replace(/!?\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)").replace(/\*+/g, "") : text;
   await saveText(folder + "/正文." + format, payload + "\n");
-  return "已提交正文和 " + queued.length + " 个媒体下载。"
+  return "正文已提交，已完成 " + complete.length + "/" + queued.length + " 个媒体下载。"
+    + (incomplete ? "\n图片仅完成 " + images + "/" + data.expectedImages + " 张。" : "")
+    + (videoMissing ? "\n视频待补。" : "")
     + (failures.length ? "\n未能提交 " + failures.length + " 个媒体文件。" : "")
     + "\n完成状态请查看 Chrome 下载记录。";
 }
