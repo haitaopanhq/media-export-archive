@@ -1,0 +1,17 @@
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+body { margin: 0; min-width: 320px; }
+main { padding: 18px; display: grid; gap: 8px; }
+h1, p { margin: 0; }
+h1 { font-size: 20px; }
+p { opacity: .75; margin-bottom: 5px; }
+label { margin: 2px 0 5px; }
+button { cursor: pointer; text-align: left; padding: 8px 10px; border: 1px solid GrayText; border-radius: 6px; background: Canvas; color: CanvasText; }
+button:first-of-type { background: #15586a; color: white; border-color: #15586a; }
+button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+button:disabled { opacity: .5; cursor: default; }
+output { white-space: pre-wrap; overflow-wrap: anywhere; }
+output:empty { display: none; }
+
+header { display: flex; align-items: center; gap: 10px; }
+header img { width: 32px; height: 32px; border-radius: 8px; }
+#destination { border: 0; text-decoration: underline; padding-inline: 0; }
