@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "自媒体备份",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "用当前浏览器会话备份自己的公众号、小红书和 X 内容。",
   "permissions": [
     "activeTab",
